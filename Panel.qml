@@ -78,7 +78,7 @@ Item {
     settingsFile.reload()
     refreshAuth()
     Qt.callLater(function() { if (!blurTrack.dragging) blurTrack.liveBlur = root.sBlur })
-    if (root.themeBackgrounds.length === 0 && !backgroundsProc.running) backgroundsProc.running = true
+    if (!backgroundsProc.running) backgroundsProc.running = true
     if (!monitorsProc.running) monitorsProc.running = true
   }
 
