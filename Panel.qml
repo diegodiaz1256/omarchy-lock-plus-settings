@@ -30,6 +30,7 @@ Item {
   property bool   sShowBattery: true
   property bool   sShowNetwork: true
   property bool   sShowHint: true
+  property string sLockDisplay: "internal"
   property bool   sFingerprintEnabled: true
   property bool   sFaceEnabled: false
   property bool   sArmOnInput: true
@@ -42,6 +43,7 @@ Item {
     sShowBattery = settings.showBattery
     sShowNetwork = settings.showNetwork
     sShowHint = settings.showHint
+    sLockDisplay = settings.lockDisplay
     sFingerprintEnabled = settings.fingerprintEnabled
     sFaceEnabled = settings.faceEnabled
     sArmOnInput = settings.armOnInput
@@ -56,7 +58,7 @@ Item {
     + "/bin/lock-backgrounds"
   property var themeBackgrounds: []
   // Keyboard focus ring over the interactive rows, in visual order.
-  readonly property var rows: ["background", "buttons", "blur",
+  readonly property var rows: ["background", "buttons", "blur", "display",
                                "date", "weather", "battery", "network", "hint",
                                "fingerprint", "watchdog", "face", "faceSetup", "armOnInput"]
   // Column within a multi-control row: 0 = Choose…, 1 = Reset.
@@ -103,17 +105,20 @@ Item {
 
   // Face unlock is opt-in: the script explains what enabling it costs and
   // asks for confirmation, so it runs in a terminal rather than silently here.
+  // The setup scripts ship with the lock plugin, next to the service files
+  // they install; the panel only launches them.
+  readonly property string lockPluginDir:
+    Quickshell.env("HOME") + "/.config/omarchy/plugins/zeroge.lock"
+
   function runSetupScript(name, action) {
-    var script = (manifest && manifest.__sourceDir ? manifest.__sourceDir : "")
-      + "/bin/" + name
+    var script = root.lockPluginDir + "/bin/" + name
     Quickshell.execDetached(["omarchy-launch-tui",
       "bash", "-c", script + " " + action + "; echo; read -n1 -r -p \"Press any key to close\""])
     root.close()
   }
 
   function runFaceSetup(action) {
-    var script = (manifest && manifest.__sourceDir ? manifest.__sourceDir : "")
-      + "/bin/lock-face-setup"
+    var script = root.lockPluginDir + "/bin/lock-face-setup"
     Quickshell.execDetached(["omarchy-launch-tui",
       "bash", "-c", script + " " + action + "; echo; read -n1 -r -p \"Press any key to close\""])
     root.close()
@@ -257,7 +262,12 @@ Item {
           // Left/Right adjusts the blur, and steps through backgrounds when the
           // thumbnail row holds focus.
           var step = (event.key === Qt.Key_Right ? 1 : -1)
-          if (r === "blur") {
+          if (r === "display") {
+            var opts = ["internal", "focused", "all"]
+            var at = Math.max(0, opts.indexOf(root.sLockDisplay))
+            root.update("lockDisplay", opts[(at + step + opts.length) % opts.length])
+            event.accepted = true
+          } else if (r === "blur") {
             var by = (event.modifiers & Qt.ShiftModifier) ? 1 : 8
             blurTrack.liveBlur = Math.max(0, Math.min(128, blurTrack.liveBlur + step * by))
             root.queueBlurSave()
@@ -567,6 +577,74 @@ Item {
               Layout.preferredWidth: 34
               horizontalAlignment: Text.AlignRight
             }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+
+            Text {
+              text: "Show lock on"
+              color: root.focusedRow === "display" ? Color.menu.selectedText : Color.menu.text
+              font.bold: root.focusedRow === "display"
+              font.family: Style.font.family
+              font.pixelSize: Style.font.body
+              Layout.preferredWidth: 200
+            }
+
+            Repeater {
+              model: [
+                { key: "internal", label: "Laptop" },
+                { key: "focused",  label: "Focused" },
+                { key: "all",      label: "All" }
+              ]
+
+              Rectangle {
+                required property var modelData
+                readonly property bool active: root.sLockDisplay === modelData.key
+                Layout.preferredWidth: seg.implicitWidth + 22
+                Layout.preferredHeight: 28
+                radius: Style.cornerRadius
+                color: active ? Color.menu.selectedBackground : "transparent"
+                border.width: active || (root.focusedRow === "display" && segArea.containsMouse) ? 2 : 1
+                border.color: active ? Color.menu.selectedText : Color.menu.border
+
+                Text {
+                  id: seg
+                  anchors.centerIn: parent
+                  text: modelData.label
+                  color: parent.active ? Color.menu.selectedText : Color.menu.text
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.bodySmall
+                }
+
+                MouseArea {
+                  id: segArea
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: {
+                    root.focusRow = root.rows.indexOf("display")
+                    root.update("lockDisplay", modelData.key)
+                  }
+                }
+              }
+            }
+
+            Item { Layout.fillWidth: true }
+          }
+
+          Text {
+            Layout.fillWidth: true
+            Layout.leftMargin: 4
+            Layout.topMargin: -8
+            text: "Laptop uses the built-in panel when the lid is open, and the focused screen when it is closed."
+            color: Color.menu.selectedText
+            font.family: Style.font.family
+            font.pixelSize: Style.font.bodySmall
+            wrapMode: Text.WordWrap
+            Layout.preferredHeight: implicitHeight
+            opacity: 0.75
           }
 
           SectionLabel { text: "Idle screen" }
