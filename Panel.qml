@@ -31,6 +31,9 @@ Item {
   property bool   sShowNetwork: true
   property bool   sShowHint: true
   property string sLockDisplay: "internal"
+  property string sLockFallback: "focused"
+  property var monitors: []
+  property bool hasInternal: false
   property bool   sFingerprintEnabled: true
   property bool   sFaceEnabled: false
   property bool   sArmOnInput: true
@@ -44,6 +47,7 @@ Item {
     sShowNetwork = settings.showNetwork
     sShowHint = settings.showHint
     sLockDisplay = settings.lockDisplay
+    sLockFallback = settings.lockFallback
     sFingerprintEnabled = settings.fingerprintEnabled
     sFaceEnabled = settings.faceEnabled
     sArmOnInput = settings.armOnInput
@@ -75,6 +79,7 @@ Item {
     refreshAuth()
     Qt.callLater(function() { if (!blurTrack.dragging) blurTrack.liveBlur = root.sBlur })
     if (root.themeBackgrounds.length === 0 && !backgroundsProc.running) backgroundsProc.running = true
+    if (!monitorsProc.running) monitorsProc.running = true
   }
 
   function close() { root.opened = false }
@@ -193,6 +198,21 @@ Item {
   }
 
   Process {
+    id: monitorsProc
+    command: ["bash", "-c", (manifest && manifest.__sourceDir ? manifest.__sourceDir : "") + "/bin/lock-monitors"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        try {
+          var d = JSON.parse(String(text || ""))
+          root.monitors = d.monitors || []
+          root.hasInternal = d.hasInternal === true
+        } catch (e) { }
+      }
+    }
+  }
+
+  Process {
     id: backgroundsProc
     command: ["bash", "-lc", root.backgroundsScript]
     stdout: StdioCollector {
@@ -263,7 +283,7 @@ Item {
           // thumbnail row holds focus.
           var step = (event.key === Qt.Key_Right ? 1 : -1)
           if (r === "display") {
-            var opts = ["internal", "focused", "all"]
+            var opts = root.hasInternal ? ["internal", "focused", "all"] : ["focused", "all"]
             var at = Math.max(0, opts.indexOf(root.sLockDisplay))
             root.update("lockDisplay", opts[(at + step + opts.length) % opts.length])
             event.accepted = true
@@ -593,11 +613,12 @@ Item {
             }
 
             Repeater {
-              model: [
-                { key: "internal", label: "Laptop" },
-                { key: "focused",  label: "Focused" },
-                { key: "all",      label: "All" }
-              ]
+              model: root.hasInternal
+                ? [ { key: "internal", label: "Laptop" },
+                    { key: "focused",  label: "Focused" },
+                    { key: "all",      label: "All" } ]
+                : [ { key: "focused",  label: "Focused" },
+                    { key: "all",      label: "All" } ]
 
               Rectangle {
                 required property var modelData
@@ -645,6 +666,82 @@ Item {
             wrapMode: Text.WordWrap
             Layout.preferredHeight: implicitHeight
             opacity: 0.75
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+            visible: root.sLockDisplay === "internal" && root.monitors.length > 1
+
+            Text {
+              text: "When lid is shut"
+              color: Color.menu.text
+              font.family: Style.font.family
+              font.pixelSize: Style.font.body
+              Layout.preferredWidth: 200
+            }
+
+            Flow {
+              Layout.fillWidth: true
+              spacing: 8
+
+              Rectangle {
+                readonly property bool chosen: root.sLockFallback === "focused"
+                width: focusedLabel.implicitWidth + 24
+                height: 30
+                radius: Style.cornerRadius
+                color: chosen ? Color.menu.selectedBackground : "transparent"
+                border.width: chosen ? 2 : 1
+                border.color: chosen ? Color.menu.selectedText : Color.menu.border
+
+                Text {
+                  id: focusedLabel
+                  anchors.centerIn: parent
+                  text: "Focused"
+                  color: parent.chosen ? Color.menu.selectedText : Color.menu.text
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.bodySmall
+                }
+
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.update("lockFallback", "focused")
+                }
+              }
+
+              Repeater {
+                model: root.monitors
+
+                Rectangle {
+                  required property var modelData
+                  visible: !modelData.internal
+                  readonly property bool chosen: root.sLockFallback === modelData.description
+                  width: visible ? monLabel.implicitWidth + 24 : 0
+                  height: 30
+                  radius: Style.cornerRadius
+                  color: chosen ? Color.menu.selectedBackground : "transparent"
+                  border.width: chosen ? 2 : 1
+                  border.color: chosen ? Color.menu.selectedText : Color.menu.border
+
+                  Text {
+                    id: monLabel
+                    anchors.centerIn: parent
+                    // Descriptions carry a trailing serial that adds nothing here.
+                    text: String(modelData.description).split(" ").slice(0, 2).join(" ")
+                    color: parent.chosen ? Color.menu.selectedText : Color.menu.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.bodySmall
+                  }
+
+                  MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.update("lockFallback", modelData.description)
+                  }
+                }
+              }
+            }
           }
 
           SectionLabel { text: "Idle screen" }

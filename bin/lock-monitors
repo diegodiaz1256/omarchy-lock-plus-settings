@@ -1,0 +1,20 @@
+#!/bin/bash
+# Lists connected monitors as JSON: connector name, stable description, and
+# whether it is the internal panel. The panel offers descriptions because a
+# connector name shuffles when a dock re-enumerates.
+# Whether this machine has an internal panel at all, from DRM rather than the
+# compositor: a shut lid removes the output from Hyprland, but the panel still
+# exists and the user should still be able to choose it.
+has_internal=false
+for c in /sys/class/drm/*-eDP-* /sys/class/drm/*-LVDS-* /sys/class/drm/*-DSI-*; do
+  [[ -e $c ]] && { has_internal=true; break; }
+done
+
+mon=$(hyprctl -j monitors 2>/dev/null | jq -c '[.[] | {
+  name: .name,
+  description: (.description // .name),
+  internal: (.name | test("^(eDP|LVDS|DSI)"; "i"))
+}]' 2>/dev/null) || mon="[]"
+[[ -n $mon ]] || mon="[]"
+
+jq -cn --argjson m "$mon" --argjson hi "$has_internal" '{monitors: $m, hasInternal: $hi}' 
