@@ -1,0 +1,20 @@
+#!/bin/bash
+# Lists the current theme's backgrounds as JSON, newest theme first. The panel
+# shows these as thumbnails so a background can be picked without a file
+# dialog; the dialog stays for images outside the theme.
+DIR="$HOME/.local/state/omarchy/current/theme/backgrounds"
+[[ -d $DIR ]] || { echo "[]"; exit 0; }
+
+first=1
+printf '['
+while IFS= read -r f; do
+  [[ -f $f ]] || continue
+  name=$(basename -- "$f")
+  label=$(printf '%s' "$name" | perl -pe 's/\.[^.]+$//; s/^\d+-//; s/-/ /g; s/\b(\w)/\U$1/g')
+  [[ $first -eq 1 ]] || printf ','
+  first=0
+  printf '{"path":%s,"label":%s}' \
+    "$(printf '%s' "$f" | jq -Rs .)" \
+    "$(printf '%s' "$label" | jq -Rs .)"
+done < <(find "$DIR" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) | sort)
+printf ']\n'

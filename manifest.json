@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "zeroge.lock-settings",
+  "name": "Lock Screen Settings",
+  "version": "1.0.0",
+  "author": "zeroge",
+  "license": "MIT",
+  "description": "Settings panel for Lock Screen+: background, blur, and unlock methods",
+  "kinds": [
+    "panel"
+  ],
+  "entryPoints": {
+    "panel": "Panel.qml"
+  }
+}

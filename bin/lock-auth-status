@@ -1,0 +1,32 @@
+#!/bin/bash
+# Reports what the lock screen can actually offer, as JSON. The panel shows
+# toggles against this rather than assuming: a switch for hardware that is not
+# enrolled, or a PAM stack that cannot run, would be a lie.
+
+fp_enrolled=false
+fp_pam=false
+face_enrolled=false
+face_pam=false
+face_camera=false
+
+[[ -f /etc/pam.d/omarchy-lock-fingerprint ]] && fp_pam=true
+if command -v fprintd-list >/dev/null 2>&1; then
+  fprintd-list "$USER" 2>/dev/null | grep -qi finger && fp_enrolled=true
+fi
+
+# Howdy installs root-only (/usr/lib/security/howdy is drw-------), so the
+# /usr/bin/howdy symlink dangles for an unprivileged user and `command -v`
+# fails even on a working install. Test for the symlink itself, and for
+# pam_python, which is what lets howdy's PAM stack run at all.
+# The opt-in daemon (lock-face-setup --install) is what makes face unlock
+# possible; howdy alone is not enough, since its module is root-only.
+[[ -x /usr/local/bin/omarchy-lock-face-check ]] && face_pam=true
+systemctl is-active --quiet omarchy-lock-faced.service 2>/dev/null || face_pam=false
+[[ -e /dev/v4l/ir-camera ]] && face_camera=true
+[[ -f /etc/pam.d/omarchy-lock-face ]] && face_enrolled=true
+
+watchdog=false
+systemctl is-active --quiet omarchy-fprint-watchdog.service 2>/dev/null && watchdog=true
+
+printf '{"fingerprint":{"enrolled":%s,"pam":%s,"watchdog":%s},"face":{"pam":%s,"camera":%s,"configured":%s}}\n' \
+  "$fp_enrolled" "$fp_pam" "$watchdog" "$face_pam" "$face_camera" "$face_enrolled"
