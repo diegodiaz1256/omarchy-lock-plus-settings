@@ -4,6 +4,7 @@
 
 var DEFAULTS = {
   background: "",        // "" = follow the session background
+  avatarPath: "",        // "" = show the name's first letter instead of a photo
   blur: 64,              // 0-128
   showWeather: true,
   showDate: true,
@@ -36,6 +37,7 @@ function normalize(raw) {
   for (var k in DEFAULTS) out[k] = DEFAULTS[k];
   if (!raw || typeof raw !== "object") return out;
   if (typeof raw.background === "string") out.background = raw.background;
+  if (typeof raw.avatarPath === "string") out.avatarPath = raw.avatarPath;
   var blur = parseInt(raw.blur);
   if (!isNaN(blur)) out.blur = Math.max(0, Math.min(128, blur));
   if (typeof raw.showWeather === "boolean") out.showWeather = raw.showWeather;

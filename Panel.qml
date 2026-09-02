@@ -24,6 +24,7 @@ Item {
   // Mirrored as discrete properties: a binding on `settings` re-evaluates
   // whenever any key changes, because the object identity changes with it.
   property string sBackground: ""
+  property string sAvatarPath: ""
   property int    sBlur: 64
   property bool   sShowWeather: true
   property bool   sShowDate: true
@@ -40,6 +41,7 @@ Item {
 
   function syncFromSettings() {
     sBackground = settings.background
+    sAvatarPath = settings.avatarPath
     sBlur = settings.blur
     sShowWeather = settings.showWeather
     sShowDate = settings.showDate
@@ -62,7 +64,7 @@ Item {
     + "/bin/lock-backgrounds"
   property var themeBackgrounds: []
   // Keyboard focus ring over the interactive rows, in visual order.
-  readonly property var rows: ["background", "buttons", "blur", "display",
+  readonly property var rows: ["background", "buttons", "avatarButtons", "blur", "display",
                                "date", "weather", "battery", "network", "hint",
                                "fingerprint", "watchdog", "face", "faceSetup", "armOnInput"]
   // Column within a multi-control row: 0 = Choose…, 1 = Reset.
@@ -140,6 +142,11 @@ Item {
     // Delegated to the system picker rather than reimplemented: it already
     // knows the theme's backgrounds and the user's own folders.
     pickProc.running = true
+  }
+
+  function pickAvatar() {
+    root.close()
+    pickAvatarProc.running = true
   }
 
   FileView {
@@ -238,6 +245,20 @@ Item {
     }
   }
 
+  Process {
+    id: pickAvatarProc
+    command: ["bash", "-lc",
+      "f=$(zenity --file-selection --title='Lock avatar' --file-filter='Images | *.png *.jpg *.jpeg *.webp' 2>/dev/null) && echo \"$f\""]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var f = String(text || "").trim()
+        if (f.length > 0) root.update("avatarPath", f)
+        root.open("")
+      }
+    }
+  }
+
   PanelWindow {
     id: panelWindow
     visible: root.opened
@@ -275,7 +296,8 @@ Item {
           root.focusRow = (root.focusRow + root.rows.length - 1) % root.rows.length
           root.focusCol = 0
           event.accepted = true
-        } else if (r === "buttons" && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
+        } else if ((r === "buttons" || r === "avatarButtons")
+                   && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
           root.focusCol = event.key === Qt.Key_Right ? 1 : 0
           event.accepted = true
         } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
@@ -322,6 +344,10 @@ Item {
             if (root.focusCol === 0) root.pickBackground()
             else if (root.sBackground.length > 0) root.update("background", "")
           }
+          else if (r === "avatarButtons") {
+            if (root.focusCol === 0) root.pickAvatar()
+            else if (root.sAvatarPath.length > 0) root.update("avatarPath", "")
+          }
           event.accepted = true
         } else if (event.key === Qt.Key_Home && r === "blur") {
           blurTrack.liveBlur = 0; root.queueBlurSave(); event.accepted = true
@@ -329,6 +355,8 @@ Item {
           blurTrack.liveBlur = 128; root.queueBlurSave(); event.accepted = true
         } else if (event.key === Qt.Key_R && r === "background") {
           root.update("background", ""); event.accepted = true
+        } else if (event.key === Qt.Key_R && r === "avatarButtons") {
+          root.update("avatarPath", ""); event.accepted = true
         }
       }
 
@@ -485,6 +513,35 @@ Item {
               focused: root.focusedRow === "buttons" && root.focusCol === 1
               enabled: root.sBackground.length > 0
               onClicked: root.update("background", "")
+            }
+          }
+
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+
+            Text {
+              text: root.sAvatarPath.length > 0
+                ? String(root.sAvatarPath).split("/").pop()
+                : "No avatar — shows first letter of your name"
+              color: Color.menu.selectedText
+              font.family: Style.font.family
+              font.pixelSize: Style.font.body
+              elide: Text.ElideMiddle
+              Layout.fillWidth: true
+            }
+
+            PanelButton {
+              text: "Choose…"
+              focused: root.focusedRow === "avatarButtons" && root.focusCol === 0
+              onClicked: root.pickAvatar()
+            }
+
+            PanelButton {
+              text: "Reset"
+              focused: root.focusedRow === "avatarButtons" && root.focusCol === 1
+              enabled: root.sAvatarPath.length > 0
+              onClicked: root.update("avatarPath", "")
             }
           }
 
